@@ -73,6 +73,8 @@ button:hover, .actions a:hover { filter: brightness(1.1); }
 .qa-item { background: #0c1320; border: 1px solid var(--border); padding: 10px; border-radius: 10px; }
 .qa-input { display: flex; gap: 8px; margin-top: 8px; }
 
+#typing { opacity: 0.8; font-style: italic; }
+
 #results { list-style: none; padding: 0; margin: 8px 0 0; max-height: 240px; overflow: auto; }
 #results li { padding: 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: #0c1320; }
 #results li small { color: var(--muted); }

@@ -3,6 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
+import rateLimit from 'express-rate-limit';
 import { loadWorkflows, buildIndex } from './indexer.js';
 import { aiStep } from './ai.js';
 
@@ -14,6 +15,10 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+
+const limiter = rateLimit({ windowMs: 60_000, max: 60 });
+app.use(limiter);
+
 app.use(express.static(path.resolve(__dirname, '../public')));
 
 // Build index at startup
@@ -25,7 +30,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/search', (req, res) => {
-	const q = String(req.query.q || '');
+	const q = String(req.query.q || '').slice(0, 2000);
 	const hits = index.search(q).slice(0, 20);
 	res.json({ hits });
 });
@@ -33,12 +38,68 @@ app.get('/api/search', (req, res) => {
 app.post('/api/ai/step', async (req, res) => {
 	try {
 		const { prompt, answers } = req.body || {};
-		const hits = index.search(prompt).slice(0, 5);
-		const result = await aiStep({ prompt, answers, indexHits: hits });
+		const safePrompt = String(prompt || '').slice(0, 6000);
+		const safeAnswers = Array.isArray(answers) ? answers.slice(-10) : [];
+		const hits = index.search(safePrompt).slice(0, 5);
+		const result = await aiStep({ prompt: safePrompt, answers: safeAnswers, indexHits: hits });
 		res.json(result);
 	} catch (err) {
 		console.error(err);
 		res.status(500).json({ error: 'AI step failed' });
+	}
+});
+
+app.post('/api/ai/stream', async (req, res) => {
+	try {
+		const { prompt, answers } = req.body || {};
+		const safePrompt = String(prompt || '').slice(0, 6000);
+		const safeAnswers = Array.isArray(answers) ? answers.slice(-10) : [];
+		const hits = index.search(safePrompt).slice(0, 5);
+
+		res.writeHead(200, {
+			'Content-Type': 'text/event-stream',
+			'Cache-Control': 'no-cache',
+			'Connection': 'keep-alive'
+		});
+
+		const { GoogleGenAI } = await import('@google/genai');
+		if (!process.env.GEMINI_API_KEY) {
+			res.write(`event: message\ndata: ${JSON.stringify({ type: 'error', text: 'Missing GEMINI_API_KEY' })}\n\n`);
+			return res.end();
+		}
+		const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+		const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+		const system = [
+			"You are an expert n8n workflow architect.",
+			"Use provided workflow examples as inspiration only.",
+			"Ask one question at a time when missing details.",
+			"When enough info is gathered, output a valid n8n workflow JSON in full.",
+			"Respond using strict JSON envelopes as specified."
+		].join(' ');
+		const envelope = `Always respond in strict JSON with one of two envelopes:\n\n{"type":"ask","question":"<one specific missing detail>"}\n\nOR\n\n{"type":"final","workflow":{...full n8n workflow JSON...},"rationale":"<brief why>"}`;
+		const contents = [
+			{ role: 'user', parts: [ { text: `${system}\n\n${envelope}\n\n${safePrompt}\n\nAnswers so far: ${JSON.stringify(safeAnswers)}\n\nContext: ${JSON.stringify({ examples: hits.slice(0,5).map(d => ({ id: d.id, snippet: d.text.substring(0, 800) })) })}` } ] }
+		];
+		const stream = await client.models.generateContentStream({ model, contents, config: { thinkingConfig: { thinkingBudget: -1 }, tools: [] } });
+		let fullText = '';
+		for await (const chunk of stream) {
+			const text = chunk?.text || '';
+			if (!text) continue;
+			fullText += text;
+			res.write(`event: message\ndata: ${JSON.stringify({ type: 'delta', text })}\n\n`);
+		}
+		let payload = null;
+		try { payload = JSON.parse(fullText); } catch {}
+		if (payload) {
+			res.write(`event: message\ndata: ${JSON.stringify({ type: 'final', payload })}\n\n`);
+		}
+		res.end();
+	} catch (err) {
+		console.error(err);
+		try {
+			res.write(`event: message\ndata: ${JSON.stringify({ type: 'error', text: 'stream error' })}\n\n`);
+		} catch {}
+		res.end();
 	}
 });
 
