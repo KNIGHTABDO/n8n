@@ -3,10 +3,12 @@ dotenv.config();
 
 let useReal = false;
 let genAI = null;
+let client = null;
+
 try {
 	if (process.env.GEMINI_API_KEY) {
-		const { GoogleGenerativeAI } = await import('@google/generative-ai');
-		genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+		const { GoogleGenAI } = await import('@google/genai');
+		client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 		useReal = true;
 	}
 } catch (e) {
@@ -14,24 +16,27 @@ try {
 }
 
 async function callGemini({ systemPrompt, userPrompt, context }) {
-	if (useReal && genAI) {
-		const modelName = process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp';
-		const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: systemPrompt });
-		const input = [
-			{ text: userPrompt },
-			{ text: `Context examples: ${JSON.stringify(context || {})}` }
+	if (useReal && client) {
+		const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+		const tools = [];
+		const config = {
+			thinkingConfig: { thinkingBudget: -1 },
+			tools,
+		};
+		const contents = [
+			{ role: 'user', parts: [ { text: `${systemPrompt}\n\n${userPrompt}\n\nContext: ${JSON.stringify(context || {})}` } ] }
 		];
-		const result = await model.generateContent({ contents: [{ role: 'user', parts: input }] });
-		const text = result?.response?.text?.() || '';
-		// Heuristic: if the model returns JSON, assume final; else ask for more.
-		const jsonMatch = text.match(/\{[\s\S]*\}/);
+		const resp = await client.models.generateContent({ model, config, contents });
+		const text = resp?.response?.text || resp?.text || '';
+		const outputText = typeof text === 'function' ? text() : String(text || '');
+		const jsonMatch = outputText.match(/\{[\s\S]*\}$/m);
 		if (jsonMatch) {
 			try {
 				const workflow = JSON.parse(jsonMatch[0]);
-				return { type: 'final', workflow, rationale: text.substring(0, 400) };
+				return { type: 'final', workflow, rationale: outputText.substring(0, 400) };
 			} catch {}
 		}
-		return { type: 'ask', question: text || 'Please provide more details about triggers, nodes, credentials.' };
+		return { type: 'ask', question: outputText || 'Please provide more details about triggers, nodes, credentials.' };
 	}
 	// Fallback stub
 	const needsMore = /\b(more info|need|clarify|missing)\b/i.test(userPrompt) ? false : (userPrompt.length < 20);

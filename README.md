@@ -1,6 +1,6 @@
 # n8n Workflow Studio
 
-Dark-themed web app to describe a workflow and iteratively generate a full n8n workflow JSON using Gemini 2.x Flash, with inspiration from local example workflows.
+Dark-themed web app to describe a workflow and iteratively generate a full n8n workflow JSON using Gemini 2.5 Flash, with inspiration from local example workflows.
 
 ## Setup
 
@@ -33,8 +33,8 @@ Open `http://localhost:3000`.
 - Frontend shows similar workflows, Q&A, and the generated JSON with copy and n8n link.
 
 ## Gemini
-- If `GEMINI_API_KEY` is set, uses `@google/generative-ai` with `GEMINI_MODEL` (default `gemini-2.0-flash-exp`).
-- Without a key, a stub generator returns a basic workflow after minimal input.
+- Uses `@google/genai` with model `gemini-2.5-flash` by default.
+- If `GEMINI_API_KEY` is not set, a stub generator returns a basic workflow after minimal input.
 
 ## Deploy notes
 - Keep API keys server-side.
