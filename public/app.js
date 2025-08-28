@@ -8,15 +8,23 @@ const resultsEl = document.getElementById('results');
 const searchEl = document.getElementById('search');
 const outputEl = document.getElementById('output');
 const copyBtn = document.getElementById('copyBtn');
+const saveSessionBtn = document.getElementById('saveSessionBtn');
+const sessionsList = document.getElementById('sessionsList');
+const exportZipBtn = document.getElementById('exportZipBtn');
+const importN8nBtn = document.getElementById('importN8nBtn');
 
 let answers = [];
 let lastQuestion = null;
 let latestWorkflow = null;
+let lastRationale = '';
+let currentSessionId = null;
 
 async function api(path, opts) {
 	const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
 	if (!res.ok) throw new Error('API error');
-	return res.json();
+	const ct = res.headers.get('content-type') || '';
+	if (ct.includes('application/json')) return res.json();
+	return res.text();
 }
 
 function appendQA(role, text) {
@@ -47,19 +55,18 @@ async function startFlow() {
 	answers = [];
 	lastQuestion = null;
 	latestWorkflow = null;
+	lastRationale = '';
+	currentSessionId = null;
 	qaList.innerHTML = '';
 	outputEl.textContent = '';
 	await step();
 }
 
 async function step() {
-	// Prefer SSE when API key is present; fallback to normal step otherwise
 	try {
 		await streamStep();
 		return;
-	} catch (e) {
-		// Fallback to non-streaming
-	}
+	} catch (e) {}
 	setTyping(true);
 	const body = { prompt: promptEl.value.trim(), answers };
 	const res = await api('/api/ai/step', { method: 'POST', body: JSON.stringify(body) });
@@ -73,6 +80,7 @@ function handleAiResponse(res) {
 		appendQA('AI', res.question);
 		qaPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	} else if (res.type === 'final') {
+		lastRationale = res.rationale || '';
 		appendQA('AI', res.rationale || 'Generated workflow.');
 		latestWorkflow = res.workflow;
 		outputEl.textContent = JSON.stringify(res.workflow, null, 2);
@@ -173,11 +181,59 @@ copyBtn.addEventListener('click', (e) => {
 		setTimeout(() => { URL.revokeObjectURL(url); tmp.remove(); }, 0);
 	});
 	a.style.marginLeft = '8px';
-	actions.appendChild(a);
+	const sessionsPanelActions = document.querySelector('section.panel:last-of-type .actions');
+	if (sessionsPanelActions) sessionsPanelActions.appendChild(a);
 })();
 
-// Initial search to show something
+saveSessionBtn.addEventListener('click', async () => {
+	const result = latestWorkflow ? { workflow: latestWorkflow, rationale: lastRationale } : null;
+	const s = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ prompt: promptEl.value.trim(), answers, result }) });
+	currentSessionId = s.id;
+	await refreshSessions();
+});
+
+exportZipBtn.addEventListener('click', async (e) => {
+	e.preventDefault();
+	if (!currentSessionId) return;
+	window.location.href = `/api/sessions/${currentSessionId}/export.zip`;
+});
+
+importN8nBtn.addEventListener('click', async () => {
+	if (!currentSessionId) return;
+	const res = await api(`/api/sessions/${currentSessionId}/import-n8n`, { method: 'POST' });
+	appendQA('System', res.ok ? 'Imported to n8n successfully.' : 'Import failed');
+});
+
+async function refreshSessions() {
+	const data = await api('/api/sessions');
+	sessionsList.innerHTML = '';
+	for (const s of data.sessions) {
+		const li = document.createElement('li');
+		li.innerHTML = `<div><strong>${s.id}</strong> <small>${s.updatedAt}</small></div>`;
+		li.style.cursor = 'pointer';
+		li.addEventListener('click', async () => {
+			const full = await api(`/api/sessions/${s.id}`);
+			currentSessionId = s.id;
+			promptEl.value = full.prompt || '';
+			answers = full.answers || [];
+			qaList.innerHTML = '';
+			for (const a of answers) {
+				appendQA('AI', a.question || '');
+				appendQA('You', a.answer || '');
+			}
+			if (full.result?.workflow) {
+				latestWorkflow = full.result.workflow;
+				lastRationale = full.result.rationale || '';
+				outputEl.textContent = JSON.stringify(latestWorkflow, null, 2);
+			}
+		});
+		sessionsList.appendChild(li);
+	}
+}
+
+// Initial boot
 (async () => {
+	await refreshSessions();
 	const data = await api('/api/search?q=');
 	resultsEl.innerHTML = '';
 	for (const hit of data.hits) {
