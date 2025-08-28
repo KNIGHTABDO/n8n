@@ -1,15 +1,43 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-// Placeholder Gemini client. Replace with official client when available in this env.
+let useReal = false;
+let genAI = null;
+try {
+	if (process.env.GEMINI_API_KEY) {
+		const { GoogleGenerativeAI } = await import('@google/generative-ai');
+		genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+		useReal = true;
+	}
+} catch (e) {
+	useReal = false;
+}
+
 async function callGemini({ systemPrompt, userPrompt, context }) {
-	// In production, integrate Google Generative AI SDK or REST.
-	// Here we simulate a response shaping: either ask or produce.
+	if (useReal && genAI) {
+		const modelName = process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp';
+		const model = genAI.getGenerativeModel({ model: modelName, systemInstruction: systemPrompt });
+		const input = [
+			{ text: userPrompt },
+			{ text: `Context examples: ${JSON.stringify(context || {})}` }
+		];
+		const result = await model.generateContent({ contents: [{ role: 'user', parts: input }] });
+		const text = result?.response?.text?.() || '';
+		// Heuristic: if the model returns JSON, assume final; else ask for more.
+		const jsonMatch = text.match(/\{[\s\S]*\}/);
+		if (jsonMatch) {
+			try {
+				const workflow = JSON.parse(jsonMatch[0]);
+				return { type: 'final', workflow, rationale: text.substring(0, 400) };
+			} catch {}
+		}
+		return { type: 'ask', question: text || 'Please provide more details about triggers, nodes, credentials.' };
+	}
+	// Fallback stub
 	const needsMore = /\b(more info|need|clarify|missing)\b/i.test(userPrompt) ? false : (userPrompt.length < 20);
 	if (needsMore) {
 		return { type: 'ask', question: 'Please provide more details about the trigger, nodes, and credentials needed.' };
 	}
-	// Produce a simple n8n-like workflow skeleton as JSON
 	const workflow = {
 		name: `Generated Workflow - ${new Date().toISOString()}`,
 		nodes: [
