@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>n8n Workflow Studio</title>
+	<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+	<header class="app-header">
+		<h1>n8n Workflow Studio</h1>
+	</header>
+	<main class="container">
+		<section class="panel">
+			<h2>Describe what you want to build</h2>
+			<textarea id="prompt" placeholder="e.g., Monitor a Gmail inbox and send Slack alerts with filters..."></textarea>
+			<div class="actions">
+				<button id="startBtn">Start</button>
+			</div>
+		</section>
+
+		<section class="panel" id="qaPanel">
+			<h2>AI Questions</h2>
+			<div id="qaList" class="qa-list"></div>
+			<div class="qa-input">
+				<input id="answerInput" placeholder="Type your answer..." />
+				<button id="sendAnswerBtn">Send</button>
+			</div>
+		</section>
+
+		<section class="panel">
+			<h2>Similar Workflows</h2>
+			<input id="search" placeholder="Search existing workflows" />
+			<ul id="results"></ul>
+		</section>
+
+		<section class="panel">
+			<h2>Generated Workflow JSON</h2>
+			<pre id="output"></pre>
+			<div class="actions">
+				<a id="copyBtn" href="#">Copy JSON</a>
+				<a id="n8nBtn" href="https://app.n8n.cloud/" target="_blank">Open n8n</a>
+			</div>
+		</section>
+	</main>
+	<script src="/app.js"></script>
+</body>
+</html>

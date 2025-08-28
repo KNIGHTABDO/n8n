@@ -1,0 +1,30 @@
+{
+  "name": "n8n-workflow-studio",
+  "version": "1.0.0",
+  "description": "this is intit project , prompt 'so i have alot of n8n workflows @workflows/  here as json and i wanna make like a python an html js css app where users can enter a prompt of their choice and what they wanna do and using gemini 2.5 flash which will have access to all this workflows it can choose what workflows to see to take inspiration from and then can see if it needs more info to make the custom json for the user if so it asks using advanced ai asking system and then when users answers it recheck if it needs more info and so one... till its ready and creates full json that is gonna be displayed with a very good looking so the user know what it created with all details and everything and can then be redirected to n8n to paste that json and start it maybe there make sure we got good design too (dark of course))'",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "build": "echo \"No build step\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KNIGHTABDO/n8n.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/KNIGHTABDO/n8n/issues"
+  },
+  "homepage": "https://github.com/KNIGHTABDO/n8n#readme",
+  "type": "module",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.1",
+    "express": "^5.1.0",
+    "google-auth-library": "^10.3.0"
+  }
+}
